@@ -346,6 +346,7 @@
     <div id="page3" class="hidden">
       <div class="bar" style="margin-bottom:8px;">
         <button class="green" id="btnStageTimer" onclick="toggleStageTimer()">Avvia Timer</button>
+        <button id="btnStageAuto" class="active" onclick="toggleStageAutoVoice()">Auto-Voce</button>
         <button style="background:#7c3aed;color:#fff;border:none;" onclick="openStageModal()">Crea Scaletta AI</button>
         <button class="teal" id="btnStageDeep" onclick="deepenStagePoint()">+ Approfondisci AI</button>
         <button onclick="stageStep(-1)">← Prec</button>
@@ -477,6 +478,10 @@
       <div class="bar">
         <label class="small">Allega file tecnici (.txt, .md, .json, .csv, .js, .py):</label>
         <input type="file" multiple accept=".txt,.md,.json,.csv,.js,.py" onchange="attachTechFiles(event)" />
+      </div>
+      <div class="bar" style="border-top:1px solid #334155;padding-top:8px;">
+        <label class="small" style="color:#38bdf8;font-weight:700;">Sync dal PC (stealth_sync.json da Drive):</label>
+        <input type="file" accept=".json" onchange="importPcSyncFile(event)" />
       </div>
       <div class="small" id="memFilesInfo">0 file allegati</div>
       <div class="bar">
@@ -912,12 +917,15 @@ function sendAiSpeechToTp() {
 }
 function closeModals() { ["scriptModal","keysModal","memModal","createAiModal","stageModal"].forEach(id => document.getElementById(id).classList.add("hidden")); }
 
-// === MODE 3: PALCO (Deep Stage Cue Cards + Swipe on Z Fold 7) ===
+// === MODE 3: PALCO (Deep Stage Cue Cards + Auto-Voce + Swipe on Z Fold 7) ===
 let stageState = {
   title: "Discorso Live — Scaletta",
   lang: "it",
   idx: 0,
   running: false,
+  autoVoice: true,
+  coveredAnchors: [],
+  spokenKws: new Set(),
   totalSec: 0,
   ptSec: 0,
   points: [
@@ -954,15 +962,121 @@ let stageState = {
   ]
 };
 
+function _extractStageKws(txt) {
+  return (txt || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(w => w.length >= 4);
+}
+function _stageKwHits(spokenSet, targetArr) {
+  let hits = 0;
+  for (const tk of targetArr) {
+    for (const sk of spokenSet) {
+      if (sk === tk || (sk.length >= 5 && tk.length >= 5 && (sk.startsWith(tk.slice(0,4)) || tk.startsWith(sk.slice(0,4))))) {
+        hits++; break;
+      }
+    }
+  }
+  return hits;
+}
+function _processStageSpeech(txt) {
+  const pt = stageState.points[stageState.idx];
+  if (!pt) return;
+  const kws = _extractStageKws(txt);
+  if (!kws.length) return;
+  kws.forEach(k => stageState.spokenKws.add(k));
+  const anchors = pt.anchors || [];
+  anchors.forEach((a, i) => {
+    if (stageState.coveredAnchors.includes(i)) return;
+    const ak = [...new Set(_extractStageKws(a))];
+    if (!ak.length) return;
+    const needed = ak.length <= 2 ? 1 : 2;
+    if (_stageKwHits(stageState.spokenKws, ak) >= needed) stageState.coveredAnchors.push(i);
+  });
+  const hasNext = stageState.idx + 1 < stageState.points.length;
+  if (hasNext) {
+    const allCovered = anchors.length > 0 && stageState.coveredAnchors.length >= anchors.length;
+    const nxt = stageState.points[stageState.idx + 1];
+    const nxtHdr = [...new Set(_extractStageKws((nxt.title || "") + " " + ((nxt.anchors || [])[0] || "")))];
+    const startedNext = stageState.coveredAnchors.length >= 1 && _stageKwHits(new Set(kws), nxtHdr) >= 2;
+    if (allCovered || startedNext) {
+      stageState.idx++;
+      stageState.ptSec = 0;
+      stageState.coveredAnchors = [];
+      stageState.spokenKws = new Set();
+    }
+  }
+  renderStageCard();
+}
+function _startStageAutoMic() {
+  if (!stageState.autoVoice || !stageState.running || state.mode !== 3) return;
+  stopVoice();
+  const sLang = stageState.lang === "en" ? "en-US" : "it-IT";
+  startSpeech(sLang, (txt) => _processStageSpeech(txt));
+}
+function toggleStageAutoVoice() {
+  stageState.autoVoice = !stageState.autoVoice;
+  document.getElementById("btnStageAuto").classList.toggle("active", stageState.autoVoice);
+  if (stageState.autoVoice && stageState.running && state.mode === 3) _startStageAutoMic();
+  else if (!stageState.autoVoice && state.mode === 3) stopVoice();
+}
+function importPcSyncFile(ev) {
+  const file = ev.target.files && ev.target.files[0];
+  if (!file) return;
+  file.text().then(raw => {
+    const data = JSON.parse(raw);
+    if (data.script) {
+      state.script = data.script;
+      localStorage.setItem("scs_script", data.script);
+      state.lang = data.lang === "it" ? "it-IT" : "en-US";
+      document.getElementById("tpLang").value = state.lang;
+      state.words = parseScript(state.script);
+      state.cursor = 0;
+      renderTp();
+    }
+    if (Array.isArray(data.stage_points) && data.stage_points.length) {
+      stageState.title = data.stage_title || "Discorso Live";
+      stageState.lang = data.stage_lang || "it";
+      stageState.points = data.stage_points;
+      stageState.idx = 0; stageState.totalSec = 0; stageState.ptSec = 0;
+      stageState.coveredAnchors = []; stageState.spokenKws = new Set();
+      localStorage.setItem("scs_stage", JSON.stringify({ title: stageState.title, lang: stageState.lang, points: stageState.points }));
+      renderStageCard();
+    }
+    if (typeof data.profile === "string") {
+      localStorage.setItem("scs_profile", data.profile);
+      document.getElementById("memProfile").value = data.profile;
+    }
+    document.getElementById("memFilesInfo").textContent = "Sync PC importato con successo (Script + Palco + Profilo)!";
+  }).catch(err => {
+    document.getElementById("memFilesInfo").textContent = "Errore import Sync: " + err.message;
+  });
+}
+try {
+  const savedStage = JSON.parse(localStorage.getItem("scs_stage") || "null");
+  if (savedStage && Array.isArray(savedStage.points) && savedStage.points.length) {
+    stageState.title = savedStage.title || stageState.title;
+    stageState.lang = savedStage.lang || stageState.lang;
+    stageState.points = savedStage.points;
+  }
+} catch(e) {}
+
 function openStageModal() { document.getElementById("stageModal").classList.remove("hidden"); }
 function toggleStageTimer() {
   stageState.running = !stageState.running;
   document.getElementById("btnStageTimer").textContent = stageState.running ? "Pausa Timer" : "Avvia Timer";
-  requestWakeLock();
+  if (stageState.running) {
+    requestWakeLock();
+    if (stageState.autoVoice) _startStageAutoMic();
+  } else {
+    stopVoice();
+  }
 }
 function stageStep(d) {
   const n = Math.max(0, Math.min(stageState.points.length - 1, stageState.idx + d));
-  if (n !== stageState.idx) { stageState.idx = n; stageState.ptSec = 0; renderStageCard(); }
+  if (n !== stageState.idx) {
+    stageState.idx = n; stageState.ptSec = 0;
+    stageState.coveredAnchors = []; stageState.spokenKws = new Set();
+    renderStageCard();
+  }
 }
 function renderStageCard() {
   const pt = stageState.points[stageState.idx];
@@ -977,11 +1091,18 @@ function renderStageCard() {
   tLbl.textContent = `${mm}:${ss} • Punto ${stageState.idx+1}/${tot} (${pm}:${ps}/${bm}:${bs})`;
   tLbl.style.color = ratio > 1.05 ? "#f87171" : (ratio > 0.8 ? "#fbbf24" : "#34d399");
 
+  const ancHtml = (pt.anchors || []).map((a, i) => {
+    const done = stageState.coveredAnchors.includes(i);
+    return done
+      ? `<li style="margin-bottom:6px;font-weight:600;color:#34d399;text-decoration:line-through;">✓ ${a}</li>`
+      : `<li style="margin-bottom:6px;font-weight:600;">${a}</li>`;
+  }).join("");
+
   document.getElementById("stageCardBox").innerHTML = `
     <div class="small" style="letter-spacing:1px;font-weight:700;">${stageState.title.toUpperCase()} — PUNTO ${stageState.idx+1}/${tot}</div>
     <h2 style="margin:6px 0 8px;color:#38bdf8;font-size:24px;">${pt.title}</h2>
     ${pt.key_message ? `<div class="stage-box stage-km">🎯 ${pt.key_message}</div>` : ""}
-    <ul style="padding-left:20px;margin:10px 0;font-size:17px;line-height:1.5;">${(pt.anchors||[]).map(a=>`<li style="margin-bottom:6px;font-weight:600;">${a}</li>`).join("")}</ul>
+    <ul style="padding-left:20px;margin:10px 0;font-size:17px;line-height:1.5;">${ancHtml}</ul>
     ${pt.example ? `<div class="stage-box stage-ex"><b>💡 Esempio:</b> ${pt.example}</div>` : ""}
     ${pt.rescue_phrase ? `<div class="stage-box stage-rs"><b>🆘 Paracadute:</b> <i>"${pt.rescue_phrase}"</i></div>` : ""}
     ${pt.likely_qa ? `<div class="stage-box stage-qa"><b>⚠️ Domanda probabile:</b> ${pt.likely_qa}</div>` : ""}
