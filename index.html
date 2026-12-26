@@ -318,8 +318,8 @@
       <textarea id="aiSpeechPrompt" rows="4" placeholder="Scrivi il prompt libero (es: Lezione di 4 minuti in inglese su Zero Trust divisa in 4 slide, tono naturale)..."></textarea>
       <div class="bar">
         <select id="aiSpeechModel">
-          <option value="gemini-pro-latest">Gemini Pro (qualità alta)</option>
-          <option value="gemini-flash-latest">Gemini Flash (bilanciato)</option>
+          <option value="gemini-3.1-flash-lite">Gemini 3.1 (consigliato ~5s)</option>
+          <option value="gemini-pro-latest">Gemini Pro (fallback 3.1)</option>
           <option value="gpt-4.1">ChatGPT (GPT-4.1)</option>
           <option value="gpt-4o">ChatGPT (GPT-4o)</option>
         </select>
@@ -745,7 +745,7 @@ async function callSpeechAI(prompt, modelId) {
   }
   const key = localStorage.getItem("scs_gemini_key") || "";
   if (!key) throw new Error("Imposta GEMINI_API_KEY in 'API Keys'");
-  const fallbacks = modelId.includes("pro") ? [modelId, "gemini-flash-latest", "gemini-flash-lite-latest"] : [modelId, "gemini-flash-lite-latest"];
+  const fallbacks = modelId.includes("pro") ? [modelId, "gemini-3.1-flash-lite", "gemini-flash-lite-latest"] : [modelId, "gemini-flash-lite-latest"];
   let lastMsg = "Gemini error";
   for (const m of fallbacks) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${key}`, {
