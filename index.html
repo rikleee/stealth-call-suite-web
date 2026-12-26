@@ -241,6 +241,7 @@
         <button class="primary" id="btnStartTp" onclick="toggleTpVoice()">Start</button>
         <button onclick="resetTp()">Reset</button>
         <button onclick="openScriptModal()">Modifica Script</button>
+        <button style="background:#7c3aed;color:#fff;border:none;" onclick="openCreateAiModal()">Crea Discorso AI</button>
         <button id="btnFocus" class="active" onclick="toggleFocus()">Focus</button>
         <button id="btnPron" class="active" onclick="togglePron()">Pron</button>
         <button id="btnQaToggle" onclick="toggleQaPanel()">Q&A AI</button>
@@ -311,6 +312,26 @@
   </div>
 
   <!-- MODALS -->
+  <div id="createAiModal" class="modal-bg hidden">
+    <div class="modal">
+      <strong>Crea Discorso AI → Teleprompter</strong>
+      <textarea id="aiSpeechPrompt" rows="4" placeholder="Scrivi il prompt libero (es: Lezione di 4 minuti in inglese su Zero Trust divisa in 4 slide, tono naturale)..."></textarea>
+      <div class="bar">
+        <select id="aiSpeechLang"><option value="en">EN</option><option value="it">IT</option></select>
+        <select id="aiSpeechSlides"><option value="Auto">Slide: Auto</option><option value="3">3 Slide</option><option value="4">4 Slide</option><option value="5">5 Slide</option><option value="6">6 Slide</option></select>
+        <button class="amber" onclick="generateAiSpeech()">Genera Discorso</button>
+        <div class="spacer"></div>
+        <span class="small" id="aiSpeechStatus">Pronto</span>
+      </div>
+      <textarea id="aiSpeechPreview" rows="8" placeholder="Qui apparirà il discorso generato..."></textarea>
+      <div class="bar">
+        <div class="spacer"></div>
+        <button onclick="closeModals()">Annulla</button>
+        <button class="green" onclick="sendAiSpeechToTp()">Invia al Teleprompter →</button>
+      </div>
+    </div>
+  </div>
+
   <div id="scriptModal" class="modal-bg hidden">
     <div class="modal">
       <strong>Modifica Script ([SLIDE 1], [SLIDE 2]...)</strong>
@@ -701,7 +722,34 @@ async function attachTechFiles(ev) {
   document.getElementById("memFilesInfo").textContent = `${state.techFiles.length} file allegati`;
 }
 function clearTechFiles() { state.techFiles = []; localStorage.setItem("scs_files", "[]"); document.getElementById("memFilesInfo").textContent = "0 file allegati"; }
-function closeModals() { ["scriptModal","keysModal","memModal"].forEach(id => document.getElementById(id).classList.add("hidden")); }
+function openCreateAiModal() { document.getElementById("createAiModal").classList.remove("hidden"); }
+async function generateAiSpeech() {
+  const p = document.getElementById("aiSpeechPrompt").value.trim();
+  if (!p) return;
+  const lang = document.getElementById("aiSpeechLang").value === "it" ? "Italian" : "English";
+  const slides = document.getElementById("aiSpeechSlides").value;
+  document.getElementById("aiSpeechStatus").textContent = "Generazione AI...";
+  try {
+    const slideRule = slides === "Auto" ? "Divide into logical [SLIDE 1], [SLIDE 2], ... sections." : `Divide into ${slides} sections marked [SLIDE 1]..[SLIDE ${slides}].`;
+    const out = await callAI(`Write a natural spoken teleprompter script in ${lang}. ${slideRule} No markdown bullets. Return ONLY JSON {"script":"<full script>"}.\nContext:\n${buildContext(p)}\nRequest: ${p}`);
+    document.getElementById("aiSpeechPreview").value = out.script || out.answer || out.answer_en || "";
+    document.getElementById("aiSpeechStatus").textContent = "Pronto! Clicca 'Invia al Teleprompter'";
+  } catch (e) { document.getElementById("aiSpeechStatus").textContent = "Errore: " + e.message; }
+}
+function sendAiSpeechToTp() {
+  const txt = document.getElementById("aiSpeechPreview").value.trim();
+  if (!txt) return;
+  state.script = txt;
+  localStorage.setItem("scs_script", txt);
+  const chosen = document.getElementById("aiSpeechLang").value === "it" ? "it-IT" : "en-US";
+  document.getElementById("tpLang").value = chosen;
+  state.lang = chosen;
+  state.words = parseScript(txt);
+  state.cursor = 0;
+  renderTp();
+  closeModals();
+}
+function closeModals() { ["scriptModal","keysModal","memModal","createAiModal"].forEach(id => document.getElementById(id).classList.add("hidden")); }
 
 state.words = parseScript(state.script);
 renderTp();
