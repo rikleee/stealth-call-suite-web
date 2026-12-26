@@ -1,0 +1,19 @@
+{
+  "name": "Stealth Call & Stage Suite",
+  "short_name": "Stealth Suite",
+  "description": "5-in-1 Teleprompter, Call Copilot, Traduttore Live, Palco & Audio BT ottimizzato per Samsung Z Fold 7, Android e PC.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#060a14",
+  "theme_color": "#0b111e",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

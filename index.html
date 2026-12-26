@@ -2,8 +2,13 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Stealth Call Suite — Web Edition</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b111e" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <title>Stealth Call & Stage Suite — Android / Z Fold 7 / Web</title>
   <style>
     :root {
       --bg: #0b111e;
@@ -205,6 +210,34 @@
       gap: 10px;
     }
     .small { font-size: 11px; color: var(--muted); }
+    /* Samsung Z Fold 7 & Android Tablet/Phone ergonomic touch & fold adaptation */
+    @media (max-width: 600px) {
+      body { padding: 6px; }
+      .app { padding: 8px 9px; border-radius: 10px; }
+      button, select, input { padding: 8px 10px; font-size: 13px; min-height: 36px; }
+      .reader-wrap { height: 42vh; }
+    }
+    @media (min-width: 680px) and (max-width: 1100px) {
+      /* Z Fold 7 Unfolded inner screen (~7.6-8") & Android Tablets */
+      .app { max-width: 900px; padding: 14px 18px; }
+      .reader-wrap { height: 340px; }
+      .stage-card-box { min-height: 360px; font-size: 18px; }
+    }
+    .stage-card-box {
+      min-height: 290px;
+      max-height: 58vh;
+      overflow-y: auto;
+      background: #0f172a;
+      border: 2px solid rgba(56, 189, 248, 0.45);
+      border-radius: 10px;
+      padding: 14px;
+      touch-action: pan-y;
+    }
+    .stage-box { padding: 8px 10px; border-radius: 6px; margin-top: 8px; font-size: 14px; }
+    .stage-km { background: rgba(14,165,233,0.18); border-left: 4px solid #38bdf8; color: #e0f2fe; font-weight: 700; }
+    .stage-ex { background: rgba(5,150,105,0.18); border-left: 4px solid #34d399; color: #d1fae5; }
+    .stage-rs { background: rgba(30,58,138,0.35); border-left: 4px solid #60a5fa; color: #dbeafe; }
+    .stage-qa { background: rgba(180,83,9,0.25); border-left: 4px solid #fbbf24; color: #fef3c7; }
   </style>
 </head>
 <body>
@@ -214,9 +247,12 @@
     <div class="bar">
       <button id="tab0" class="active" onclick="switchMode(0)">1. Teleprompter</button>
       <button id="tab1" onclick="switchMode(1)">2. Call Copilot</button>
-      <button id="tab2" onclick="switchMode(2)">3. Traduttore Live</button>
+      <button id="tab2" onclick="switchMode(2)">3. Traduttore</button>
+      <button id="tab3" onclick="switchMode(3)">4. Palco</button>
+      <button id="tab4" onclick="switchMode(4)">5. Audio BT</button>
       <div class="spacer"></div>
-      <button class="teal" onclick="openMemoryModal()">Memoria / File</button>
+      <button id="btnInstallPwa" class="green hidden" onclick="installPwa()">Installa App</button>
+      <button class="teal" onclick="openMemoryModal()">Memoria/File</button>
       <button onclick="openKeysModal()">API Keys</button>
     </div>
 
@@ -306,8 +342,74 @@
       </div>
     </div>
 
+    <!-- MODE 3: PALCO (Live Public Speaking Cue Cards — Z Fold 7 & Tablet ready) -->
+    <div id="page3" class="hidden">
+      <div class="bar" style="margin-bottom:8px;">
+        <button class="green" id="btnStageTimer" onclick="toggleStageTimer()">Avvia Timer</button>
+        <button style="background:#7c3aed;color:#fff;border:none;" onclick="openStageModal()">Crea Scaletta AI</button>
+        <button class="teal" id="btnStageDeep" onclick="deepenStagePoint()">+ Approfondisci AI</button>
+        <button onclick="stageStep(-1)">← Prec</button>
+        <button class="primary" onclick="stageStep(1)">Succ →</button>
+        <div class="spacer"></div>
+        <span class="pill" id="stageTimerLbl" style="color:#34d399;">00:00 • Punto 1/3</span>
+      </div>
+      <div class="stage-card-box" id="stageCardBox"></div>
+      <div class="small" id="stageNextLbl" style="margin-top:6px;">Prossimo punto: — (swipe ← / → su Z Fold 7)</div>
+    </div>
+
+    <!-- MODE 4: AUDIO BT (Bluetooth Ear Prompter via Web Speech Synthesis) -->
+    <div id="page4" class="hidden">
+      <div class="bar" style="margin-bottom:8px;">
+        <select id="earVoiceSel" style="flex:1;"></select>
+        <button onclick="populateEarVoices()">Aggiorna Voci</button>
+      </div>
+      <div class="bar" style="margin-bottom:8px;">
+        <span class="small" id="earRateLbl">Vel: 1.0x</span>
+        <input id="earRate" type="range" min="6" max="15" value="10" oninput="updateEarPace()" style="width:110px;" />
+        <span class="small" id="earPauseLbl">Pausa: 1.2s</span>
+        <input id="earPause" type="range" min="2" max="35" value="12" oninput="updateEarPace()" style="width:110px;" />
+      </div>
+      <div class="feed" id="earPreview" style="text-align:center;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;color:#38bdf8;">
+        Collega le cuffie Bluetooth al tuo Samsung Z Fold 7 / Android e premi Avvia Dettatura!
+      </div>
+      <div class="bar" style="margin-top:8px;">
+        <button class="green" id="btnEarPlay" onclick="toggleEarPlay()">Avvia Dettatura BT</button>
+        <button onclick="earStep(-1)">← Prec</button>
+        <button onclick="earRepeat()">Ripeti</button>
+        <button onclick="earStep(1)">Succ →</button>
+        <button onclick="syncEarScript()">Carica Script TP</button>
+        <div class="spacer"></div>
+        <span class="small" id="earStatus">Pronto</span>
+      </div>
+    </div>
+
     <div class="small" style="text-align:center;">
-      Versione Web (chiavi salvate solo nel tuo browser). Per <b>Stealth invisibile</b> su schermo intero e <b>sync PowerPoint</b> usa l'app Desktop Windows.
+      PWA ottimizzata per <b>Samsung Z Fold 7</b>, Android Tablet & PC (schermo sempre acceso con Wake Lock). Su Windows Desktop usa anche <b>Stealth</b> e <b>PowerPoint sync</b>.
+    </div>
+  </div>
+
+  <div id="stageModal" class="modal-bg hidden">
+    <div class="modal">
+      <strong>Crea Scaletta Palco AI (Punti profondi per discorso dal vivo)</strong>
+      <textarea id="stagePrompt" rows="4" placeholder="Argomento del discorso dal vivo (es: Cyber Threat Intelligence per dirigenti, 15 minuti)..."></textarea>
+      <div class="bar">
+        <label class="small">Punti:</label>
+        <input id="stageNumPts" type="number" min="2" max="15" value="6" style="width:64px;" />
+        <label class="small">Minuti:</label>
+        <input id="stageMins" type="number" min="2" max="90" value="12" style="width:64px;" />
+        <select id="stageLang"><option value="it">IT</option><option value="en">EN</option></select>
+        <select id="stageModel">
+          <option value="gemini-3.1-flash-lite">Gemini 3.1 (~4s)</option>
+          <option value="gemini-3.6-flash">Gemini 3.6 (alta)</option>
+          <option value="gpt-5">ChatGPT GPT-5</option>
+        </select>
+      </div>
+      <div class="bar">
+        <button class="amber" onclick="generateStageOutline()">Genera Scaletta</button>
+        <span class="small" id="stageGenStatus">Pronto</span>
+        <div class="spacer"></div>
+        <button onclick="closeModals()">Chiudi</button>
+      </div>
     </div>
   </div>
 
@@ -488,11 +590,14 @@ function jumpTo(idx) {
 
 function switchMode(m) {
   stopVoice();
+  stopEar();
   state.mode = m;
-  [0,1,2].forEach(i => {
+  [0,1,2,3,4].forEach(i => {
     document.getElementById("page" + i).classList.toggle("hidden", i !== m);
     document.getElementById("tab" + i).classList.toggle("active", i === m);
   });
+  if (m === 3) renderStageCard();
+  if (m === 4) { populateEarVoices(); syncEarScript(); }
 }
 
 function onLangChange() {
@@ -805,7 +910,223 @@ function sendAiSpeechToTp() {
   renderTp();
   closeModals();
 }
-function closeModals() { ["scriptModal","keysModal","memModal","createAiModal"].forEach(id => document.getElementById(id).classList.add("hidden")); }
+function closeModals() { ["scriptModal","keysModal","memModal","createAiModal","stageModal"].forEach(id => document.getElementById(id).classList.add("hidden")); }
+
+// === MODE 3: PALCO (Deep Stage Cue Cards + Swipe on Z Fold 7) ===
+let stageState = {
+  title: "Discorso Live — Scaletta",
+  lang: "it",
+  idx: 0,
+  running: false,
+  totalSec: 0,
+  ptSec: 0,
+  points: [
+    {
+      title: "Apertura & Contesto",
+      key_message: "La sicurezza non è un prodotto, ma una capacità operativa continua.",
+      anchors: ["Domanda diretta al pubblico sul tempo di rilevazione.", "Perché il perimetro classico non basta più.", "Anticipa i 3 pilastri chiave."],
+      example: "Senza visibilità centralizzata, un'intrusione resta invisibile per settimane.",
+      rescue_phrase: "Se dovete ricordare un solo concetto iniziale, vince chi vede prima, non chi alza il muro più alto.",
+      likely_qa: "D: Da dove iniziare? → R: Dalla visibilità sugli asset critici esistenti.",
+      transition: "Vediamo ora il cuore operativo...",
+      seconds: 120
+    },
+    {
+      title: "Dal Dato Grezzo all'Intelligence",
+      key_message: "I log senza analisi generano rumore; la CTI trasforma segnali in decisioni.",
+      anchors: ["Distingui dato grezzo, informazione e intelligence azionabile.", "Ciclo CTI: Raccolta, Analisi, Diffusione, Feedback.", "MITRE ATT&CK come linguaggio comune."],
+      example: "Conoscere le TTP dell'attaccante ti protegge anche dalle varianti future.",
+      rescue_phrase: "Il nostro obiettivo non è raccogliere più alert, ma prendere decisioni migliori in meno tempo.",
+      likely_qa: "D: Serve un SOC 24/7? → R: Conta integrare playbook mirati anche in team snelli.",
+      transition: "Chiudiamo con le 3 azioni concrete da domani...",
+      seconds: 150
+    },
+    {
+      title: "Piano d'Azione & Chiusura",
+      key_message: "Tre azioni mirate nei primi 90 giorni riducono drasticamente il rischio.",
+      anchors: ["Mappatura asset critici e identità privilegiate.", "SIEM + feed intelligence rilevanti.", "Esercitazioni tabletop periodiche."],
+      example: "Due ore di simulazione evitano giorni di caos durante un incidente reale.",
+      rescue_phrase: "La resilienza nasce dalla preparazione quotidiana, non dall'emergenza.",
+      likely_qa: "D: Primo passo a costo zero? → R: Testare il piano di escalation sui 5 asset vitali.",
+      transition: "Grazie — spazio alle vostre domande!",
+      seconds: 120
+    }
+  ]
+};
+
+function openStageModal() { document.getElementById("stageModal").classList.remove("hidden"); }
+function toggleStageTimer() {
+  stageState.running = !stageState.running;
+  document.getElementById("btnStageTimer").textContent = stageState.running ? "Pausa Timer" : "Avvia Timer";
+  requestWakeLock();
+}
+function stageStep(d) {
+  const n = Math.max(0, Math.min(stageState.points.length - 1, stageState.idx + d));
+  if (n !== stageState.idx) { stageState.idx = n; stageState.ptSec = 0; renderStageCard(); }
+}
+function renderStageCard() {
+  const pt = stageState.points[stageState.idx];
+  if (!pt) return;
+  const tot = stageState.points.length;
+  const mm = String(Math.floor(stageState.totalSec / 60)).padStart(2, "0"), ss = String(stageState.totalSec % 60).padStart(2, "0");
+  const pm = String(Math.floor(stageState.ptSec / 60)).padStart(2, "0"), ps = String(stageState.ptSec % 60).padStart(2, "0");
+  const budget = pt.seconds || 120;
+  const bm = String(Math.floor(budget / 60)).padStart(2, "0"), bs = String(budget % 60).padStart(2, "0");
+  const ratio = stageState.ptSec / Math.max(1, budget);
+  const tLbl = document.getElementById("stageTimerLbl");
+  tLbl.textContent = `${mm}:${ss} • Punto ${stageState.idx+1}/${tot} (${pm}:${ps}/${bm}:${bs})`;
+  tLbl.style.color = ratio > 1.05 ? "#f87171" : (ratio > 0.8 ? "#fbbf24" : "#34d399");
+
+  document.getElementById("stageCardBox").innerHTML = `
+    <div class="small" style="letter-spacing:1px;font-weight:700;">${stageState.title.toUpperCase()} — PUNTO ${stageState.idx+1}/${tot}</div>
+    <h2 style="margin:6px 0 8px;color:#38bdf8;font-size:24px;">${pt.title}</h2>
+    ${pt.key_message ? `<div class="stage-box stage-km">🎯 ${pt.key_message}</div>` : ""}
+    <ul style="padding-left:20px;margin:10px 0;font-size:17px;line-height:1.5;">${(pt.anchors||[]).map(a=>`<li style="margin-bottom:6px;font-weight:600;">${a}</li>`).join("")}</ul>
+    ${pt.example ? `<div class="stage-box stage-ex"><b>💡 Esempio:</b> ${pt.example}</div>` : ""}
+    ${pt.rescue_phrase ? `<div class="stage-box stage-rs"><b>🆘 Paracadute:</b> <i>"${pt.rescue_phrase}"</i></div>` : ""}
+    ${pt.likely_qa ? `<div class="stage-box stage-qa"><b>⚠️ Domanda probabile:</b> ${pt.likely_qa}</div>` : ""}
+    ${pt.transition ? `<div style="margin-top:10px;color:#fbbf24;font-weight:600;">→ Ponte: ${pt.transition}</div>` : ""}
+  `;
+  const nxt = stageState.points[stageState.idx + 1];
+  document.getElementById("stageNextLbl").textContent = nxt ? `Prossimo (${stageState.idx+2}/${tot}): ${nxt.title} (swipe ←/→)` : "Ultimo punto — Chiusura!";
+}
+setInterval(() => { if (state.mode === 3 && stageState.running) { stageState.totalSec++; stageState.ptSec++; renderStageCard(); } }, 1000);
+
+async function generateStageOutline() {
+  const p = document.getElementById("stagePrompt").value.trim();
+  if (!p) return;
+  const n = document.getElementById("stageNumPts").value;
+  const mins = document.getElementById("stageMins").value;
+  const lang = document.getElementById("stageLang").value;
+  const langName = lang === "it" ? "Italian" : "English";
+  const modelId = document.getElementById("stageModel").value;
+  document.getElementById("stageGenStatus").textContent = `Generazione con ${modelId}...`;
+  try {
+    const out = await callSpeechAI(
+      `Create a DEEP ${n}-point live stage briefing in ${langName} for a ${mins}-minute talk. Return ONLY JSON {"title":"...","points":[{"title":"...","key_message":"...","anchors":["...","...","..."],"example":"...","rescue_phrase":"...","likely_qa":"...","transition":"...","seconds":${Math.round(mins*60/n)}}]}.\nContext:\n${buildContext(p)}\nRequest: ${p}`,
+      modelId
+    );
+    if (out.points && out.points.length) {
+      stageState.title = out.title || "Discorso Live";
+      stageState.lang = lang;
+      stageState.points = out.points;
+      stageState.idx = 0; stageState.totalSec = 0; stageState.ptSec = 0;
+      renderStageCard();
+      closeModals();
+    }
+  } catch (e) { document.getElementById("stageGenStatus").textContent = "Errore: " + e.message; }
+}
+
+async function deepenStagePoint() {
+  const pt = stageState.points[stageState.idx];
+  if (!pt) return;
+  const btn = document.getElementById("btnStageDeep");
+  btn.textContent = "Approfondisco...";
+  try {
+    const langName = stageState.lang === "it" ? "Italian" : "English";
+    const out = await callSpeechAI(
+      `Deepen this single live speech point in ${langName} with stronger technical depth, concrete example, rescue phrase, and tough Q&A. Return ONLY JSON with keys title, key_message, anchors, example, rescue_phrase, likely_qa, transition, seconds.\nPoint: ${JSON.stringify(pt)}`,
+      "gemini-3.1-flash-lite"
+    );
+    stageState.points[stageState.idx] = { ...pt, ...out };
+    renderStageCard();
+  } catch (e) { alert(e.message); }
+  btn.textContent = "+ Approfondisci AI";
+}
+
+// Swipe left/right on Stage card (great on Samsung Z Fold 7!)
+let touchX0 = 0;
+document.getElementById("stageCardBox").addEventListener("touchstart", e => { touchX0 = e.changedTouches[0].screenX; }, { passive: true });
+document.getElementById("stageCardBox").addEventListener("touchend", e => {
+  const dx = e.changedTouches[0].screenX - touchX0;
+  if (Math.abs(dx) > 60) stageStep(dx < 0 ? 1 : -1);
+}, { passive: true });
+
+// === MODE 4: AUDIO BT (Bluetooth Ear Prompter via Web Speech Synthesis) ===
+let earState = { chunks: [], idx: 0, playing: false, rate: 1.0, pauseMs: 1200, timer: null };
+function populateEarVoices() {
+  const sel = document.getElementById("earVoiceSel");
+  const vs = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
+  sel.innerHTML = vs.map((v, i) => `<option value="${i}">${v.name} (${v.lang})</option>`).join("") || `<option value="-1">Voce predefinita</option>`;
+  const pref = state.lang.slice(0, 2).toLowerCase();
+  const idx = vs.findIndex(v => v.lang.toLowerCase().startsWith(pref));
+  if (idx >= 0) sel.value = String(idx);
+}
+if (window.speechSynthesis) window.speechSynthesis.onvoiceschanged = populateEarVoices;
+function syncEarScript() {
+  const clean = state.script.replace(/\[SLIDE\s+\d+\]/gi, "\n");
+  const rawClauses = clean.split(/(?<=[.!?;:,])\s+|\n+/).map(s => s.trim()).filter(Boolean);
+  earState.chunks = [];
+  for (const c of rawClauses) {
+    const ws = c.split(/\s+/);
+    for (let i = 0; i < ws.length; i += 11) earState.chunks.push(ws.slice(i, i + 11).join(" "));
+  }
+  earState.idx = 0;
+  document.getElementById("earStatus").textContent = `${earState.chunks.length} frasi pronte`;
+}
+function updateEarPace() {
+  earState.rate = parseInt(document.getElementById("earRate").value, 10) / 10;
+  earState.pauseMs = parseInt(document.getElementById("earPause").value, 10) * 100;
+  document.getElementById("earRateLbl").textContent = `Vel: ${earState.rate.toFixed(1)}x`;
+  document.getElementById("earPauseLbl").textContent = `Pausa: ${(earState.pauseMs/1000).toFixed(1)}s`;
+}
+function speakNextEar() {
+  if (!earState.playing || !window.speechSynthesis) return;
+  if (earState.idx >= earState.chunks.length) { stopEar(); document.getElementById("earStatus").textContent = "Fine discorso"; return; }
+  const txt = earState.chunks[earState.idx];
+  document.getElementById("earPreview").textContent = txt;
+  document.getElementById("earStatus").textContent = `Frase ${earState.idx+1}/${earState.chunks.length}`;
+  const u = new SpeechSynthesisUtterance(txt);
+  const vs = window.speechSynthesis.getVoices();
+  const vi = parseInt(document.getElementById("earVoiceSel").value, 10);
+  if (vs[vi]) { u.voice = vs[vi]; u.lang = vs[vi].lang; }
+  u.rate = earState.rate;
+  u.onend = () => {
+    if (!earState.playing) return;
+    earState.idx++;
+    earState.timer = setTimeout(speakNextEar, earState.pauseMs);
+  };
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(u);
+}
+function toggleEarPlay() {
+  if (earState.playing) { stopEar(); return; }
+  if (!earState.chunks.length) syncEarScript();
+  earState.playing = true;
+  document.getElementById("btnEarPlay").textContent = "Pausa BT";
+  requestWakeLock();
+  speakNextEar();
+}
+function stopEar() {
+  earState.playing = false;
+  clearTimeout(earState.timer);
+  if (window.speechSynthesis) window.speechSynthesis.cancel();
+  document.getElementById("btnEarPlay").textContent = "Avvia Dettatura BT";
+}
+function earStep(d) { earState.idx = Math.max(0, Math.min(earState.chunks.length - 1, earState.idx + d)); document.getElementById("earPreview").textContent = earState.chunks[earState.idx] || ""; }
+function earRepeat() { earStep(-1); }
+
+// === PWA INSTALL & SCREEN WAKE LOCK (keeps Samsung Z Fold 7 awake during talks!) ===
+let deferredPrompt = null;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  document.getElementById("btnInstallPwa").classList.remove("hidden");
+});
+async function installPwa() {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  await deferredPrompt.userChoice;
+  deferredPrompt = null;
+  document.getElementById("btnInstallPwa").classList.add("hidden");
+}
+let wakeLock = null;
+async function requestWakeLock() {
+  try { if ("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen"); } catch(e) {}
+}
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
+}
 
 state.words = parseScript(state.script);
 renderTp();
