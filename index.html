@@ -745,14 +745,21 @@ async function callSpeechAI(prompt, modelId) {
   }
   const key = localStorage.getItem("scs_gemini_key") || "";
   if (!key) throw new Error("Imposta GEMINI_API_KEY in 'API Keys'");
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${key}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.45, maxOutputTokens: 2500, responseMimeType: "application/json" } })
-  });
-  const d = await r.json();
-  if (!r.ok) throw new Error(d.error?.message || r.statusText);
-  return JSON.parse(d.candidates[0].content.parts[0].text);
+  const fallbacks = modelId.includes("pro") ? [modelId, "gemini-flash-latest", "gemini-flash-lite-latest"] : [modelId, "gemini-flash-lite-latest"];
+  let lastMsg = "Gemini error";
+  for (const m of fallbacks) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${key}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.45, maxOutputTokens: 6144, responseMimeType: "application/json" } })
+    });
+    const d = await r.json();
+    if (r.ok) return JSON.parse(d.candidates[0].content.parts[0].text);
+    lastMsg = d.error?.message || r.statusText;
+    if (r.status === 404 || r.status === 429 || r.status === 503) continue;
+    throw new Error(lastMsg);
+  }
+  throw new Error(lastMsg);
 }
 async function generateAiSpeech(withSlides=false) {
   const p = document.getElementById("aiSpeechPrompt").value.trim();
