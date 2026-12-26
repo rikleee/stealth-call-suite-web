@@ -324,8 +324,9 @@
           <option value="gpt-4o">ChatGPT (GPT-4o)</option>
         </select>
         <select id="aiSpeechLang"><option value="en">EN</option><option value="it">IT</option></select>
-        <select id="aiSpeechSlides"><option value="Auto">Slide: Auto</option><option value="3">3 Slide</option><option value="4">4 Slide</option><option value="5">5 Slide</option><option value="6">6 Slide</option></select>
-        <button class="amber" onclick="generateAiSpeech()">Genera Discorso</button>
+        <select id="aiSpeechSlides"><option value="4">4 Slide</option><option value="3">3 Slide</option><option value="5">5 Slide</option><option value="6">6 Slide</option><option value="8">8 Slide</option><option value="Auto">Slide: Auto</option></select>
+        <button class="amber" onclick="generateAiSpeech(false)">Solo Discorso</button>
+        <button style="background:#7c3aed;color:#fff;border:none;" onclick="generateAiSpeech(true)">Discorso + Slide HTML</button>
         <div class="spacer"></div>
         <span class="small" id="aiSpeechStatus">Pronto</span>
       </div>
@@ -753,18 +754,32 @@ async function callSpeechAI(prompt, modelId) {
   if (!r.ok) throw new Error(d.error?.message || r.statusText);
   return JSON.parse(d.candidates[0].content.parts[0].text);
 }
-async function generateAiSpeech() {
+async function generateAiSpeech(withSlides=false) {
   const p = document.getElementById("aiSpeechPrompt").value.trim();
   if (!p) return;
   const modelId = document.getElementById("aiSpeechModel").value;
   const lang = document.getElementById("aiSpeechLang").value === "it" ? "Italian" : "English";
   const slides = document.getElementById("aiSpeechSlides").value;
+  const n = slides === "Auto" ? "4" : slides;
   document.getElementById("aiSpeechStatus").textContent = `Generazione con ${modelId}...`;
   try {
-    const slideRule = slides === "Auto" ? "Divide into logical [SLIDE 1], [SLIDE 2], ... sections." : `Divide into ${slides} sections marked [SLIDE 1]..[SLIDE ${slides}].`;
-    const out = await callSpeechAI(`Write a rich, natural spoken teleprompter script in ${lang}. ${slideRule} No markdown bullets. Return ONLY JSON {"script":"<full script>"}.\nContext:\n${buildContext(p)}\nRequest: ${p}`, modelId);
-    document.getElementById("aiSpeechPreview").value = out.script || out.answer || out.answer_en || "";
-    document.getElementById("aiSpeechStatus").textContent = `Pronto (${modelId})! Clicca 'Invia al Teleprompter'`;
+    if (withSlides) {
+      const out = await callSpeechAI(`Create a clean ${n}-slide presentation and synchronized spoken teleprompter script in ${lang}. Return ONLY JSON {"deck_title":"...","slides":[{"title":"...","bullets":["...","..."],"speech":"..."}]}.\nContext:\n${buildContext(p)}\nRequest: ${p}`, modelId);
+      const list = out.slides || [];
+      const script = list.map((s, i) => `[SLIDE ${i+1}]\n${s.speech || s.title}`).join("\n\n");
+      document.getElementById("aiSpeechPreview").value = script;
+      const deckHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${out.deck_title||"Slides"}</title><style>body{margin:0;background:#0f172a;color:#f8fafc;font-family:Segoe UI,sans-serif;overflow:hidden}.s{display:none;height:100vh;padding:7vh 8vw;box-sizing:border-box}.s.on{display:flex;flex-direction:column;justify-content:center}h1{font-size:48px;color:#38bdf8;margin:0 0 28px}li{font-size:28px;margin-bottom:16px;color:#e2e8f0}.num{position:fixed;top:24px;right:36px;color:#94a3b8;font-weight:700}</style></head><body>${list.map((s,i)=>`<div class="s${i===0?' on':''}"><div class="num">SLIDE ${i+1}/${list.length}</div><h1>${s.title}</h1><ul>${(s.bullets||[]).map(b=>`<li>${b}</li>`).join("")}</ul></div>`).join("")}<script>let idx=0,ss=[...document.querySelectorAll('.s')];document.onkeydown=e=>{if(e.key==='ArrowRight'||e.key===' ')idx=Math.min(ss.length-1,idx+1);if(e.key==='ArrowLeft')idx=Math.max(0,idx-1);ss.forEach((el,i)=>el.classList.toggle('on',i===idx));};<\/script></body></html>`;
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([deckHtml], { type: "text/html" }));
+      a.download = `slides_${Date.now()}.html`;
+      a.click();
+      document.getElementById("aiSpeechStatus").textContent = `Slide HTML scaricate + discorso pronto (${modelId})!`;
+    } else {
+      const slideRule = slides === "Auto" ? "Divide into logical [SLIDE 1], [SLIDE 2], ... sections." : `Divide into ${slides} sections marked [SLIDE 1]..[SLIDE ${slides}].`;
+      const out = await callSpeechAI(`Write a rich, natural spoken teleprompter script in ${lang}. ${slideRule} No markdown bullets. Return ONLY JSON {"script":"<full script>"}.\nContext:\n${buildContext(p)}\nRequest: ${p}`, modelId);
+      document.getElementById("aiSpeechPreview").value = out.script || out.answer || out.answer_en || "";
+      document.getElementById("aiSpeechStatus").textContent = `Pronto (${modelId})! Clicca 'Invia al Teleprompter'`;
+    }
   } catch (e) { document.getElementById("aiSpeechStatus").textContent = "Errore: " + e.message; }
 }
 function sendAiSpeechToTp() {
