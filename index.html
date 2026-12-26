@@ -358,29 +358,34 @@
       <div class="small" id="stageNextLbl" style="margin-top:6px;">Prossimo punto: — (swipe ← / → su Z Fold 7)</div>
     </div>
 
-    <!-- MODE 4: AUDIO BT (Bluetooth Ear Prompter via Web Speech Synthesis) -->
+    <!-- MODE 4: AUDIO BT (Meta Ray-Ban Open-Ear Turn-Taking + Bluetooth Ear Prompter) -->
     <div id="page4" class="hidden">
       <div class="bar" style="margin-bottom:8px;">
+        <button id="btnEarRayban" class="active" onclick="toggleEarRayban()">Meta Ray-Ban (A Turni)</button>
+        <button id="btnEarCues" class="active" onclick="toggleEarCues()">Solo Spunti (3-5 parole)</button>
         <select id="earVoiceSel" style="flex:1;"></select>
-        <button onclick="populateEarVoices()">Aggiorna Voci</button>
+        <button onclick="populateEarVoices()">Voci</button>
       </div>
       <div class="bar" style="margin-bottom:8px;">
         <span class="small" id="earRateLbl">Vel: 1.0x</span>
-        <input id="earRate" type="range" min="6" max="15" value="10" oninput="updateEarPace()" style="width:110px;" />
-        <span class="small" id="earPauseLbl">Pausa: 1.2s</span>
-        <input id="earPause" type="range" min="2" max="35" value="12" oninput="updateEarPace()" style="width:110px;" />
+        <input id="earRate" type="range" min="6" max="15" value="10" oninput="updateEarPace()" style="width:95px;" />
+        <span class="small" id="earPauseLbl">Silenzio: 0.8s</span>
+        <input id="earPause" type="range" min="4" max="25" value="8" oninput="updateEarPace()" style="width:95px;" />
+        <span class="small" id="earVolLbl">Vol: 45%</span>
+        <input id="earVol" type="range" min="15" max="100" value="45" oninput="updateEarPace()" style="width:80px;" />
       </div>
       <div class="feed" id="earPreview" style="text-align:center;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;color:#38bdf8;">
-        Collega le cuffie Bluetooth al tuo Samsung Z Fold 7 / Android e premi Avvia Dettatura!
+        Modalità Meta Ray-Ban (A Turni): sussurra 3-5 parole nel silenzio a volume basso, poi tace mentre parli!
       </div>
       <div class="bar" style="margin-top:8px;">
-        <button class="green" id="btnEarPlay" onclick="toggleEarPlay()">Avvia Dettatura BT</button>
+        <button class="green" id="btnEarPlay" onclick="toggleEarPlay()">Avvia Ray-Ban</button>
         <button onclick="earStep(-1)">← Prec</button>
         <button onclick="earRepeat()">Ripeti</button>
         <button onclick="earStep(1)">Succ →</button>
-        <button onclick="syncEarScript()">Carica Script TP</button>
+        <button onclick="syncEarScript()">Da Script</button>
+        <button style="background:#7c3aed;color:#fff;border:none;" onclick="syncEarStage()">Da Palco</button>
         <div class="spacer"></div>
-        <span class="small" id="earStatus">Pronto</span>
+        <span class="small" id="earStatus">Pronto (A Turni)</span>
       </div>
     </div>
 
@@ -1163,8 +1168,23 @@ document.getElementById("stageCardBox").addEventListener("touchend", e => {
   if (Math.abs(dx) > 60) stageStep(dx < 0 ? 1 : -1);
 }, { passive: true });
 
-// === MODE 4: AUDIO BT (Bluetooth Ear Prompter via Web Speech Synthesis) ===
-let earState = { chunks: [], idx: 0, playing: false, rate: 1.0, pauseMs: 1200, timer: null };
+// === MODE 4: AUDIO BT (Meta Ray-Ban Open-Ear Turn-Taking VAD + Micro-Cues) ===
+const EAR_STOP = new Set(["della","delle","dello","degli","nella","nelle","sulla","dalla","questo","questa","questi","quello","quella","come","quando","dove","perche","perché","anche","solo","molto","tutto","tutti","sono","siamo","essere","avere","fare","quindi","allora","invece","mentre","dopo","prima","senza","ogni","that","this","with","from","into","about","there","their","they","what","when","where","which","while","will","would","could","should","have","been","very","just","only","also","then","than","more","some","your"]);
+let earState = { chunks: [], idx: 0, playing: false, rate: 1.0, pauseMs: 800, volume: 0.45, turnTaking: true, cueOnly: true, timer: null, vadStream: null, vadCtx: null, vadLoop: null, speakingNow: false };
+
+function extractEarCues(txt) {
+  const toks = (txt || "").match(/[A-Za-z0-9àèéìòùÀÈÉÌÒÙ'-]+/g) || [];
+  const out = [], seen = new Set();
+  for (const t of toks) {
+    const low = t.toLowerCase().replace(/^['-]+|['-]+$/g, "");
+    if (!low || seen.has(low) || EAR_STOP.has(low)) continue;
+    if (low.length >= 4 || (t === t.toUpperCase() && t.length >= 2) || /\d/.test(t)) {
+      seen.add(low); out.push(t.replace(/^['-]+|['-]+$/g, ""));
+      if (out.length >= 5) break;
+    }
+  }
+  return out.length ? out.join(", ") : txt.trim();
+}
 function populateEarVoices() {
   const sel = document.getElementById("earVoiceSel");
   const vs = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
@@ -1174,38 +1194,102 @@ function populateEarVoices() {
   if (idx >= 0) sel.value = String(idx);
 }
 if (window.speechSynthesis) window.speechSynthesis.onvoiceschanged = populateEarVoices;
+function toggleEarRayban() {
+  earState.turnTaking = !earState.turnTaking;
+  document.getElementById("btnEarRayban").classList.toggle("active", earState.turnTaking);
+  updateEarPace();
+}
+function toggleEarCues() {
+  earState.cueOnly = !earState.cueOnly;
+  document.getElementById("btnEarCues").classList.toggle("active", earState.cueOnly);
+  syncEarScript();
+}
 function syncEarScript() {
   const clean = state.script.replace(/\[SLIDE\s+\d+\]/gi, "\n");
   const rawClauses = clean.split(/(?<=[.!?;:,])\s+|\n+/).map(s => s.trim()).filter(Boolean);
   earState.chunks = [];
   for (const c of rawClauses) {
-    const ws = c.split(/\s+/);
-    for (let i = 0; i < ws.length; i += 11) earState.chunks.push(ws.slice(i, i + 11).join(" "));
+    if (earState.cueOnly) {
+      const cue = extractEarCues(c);
+      if (cue) earState.chunks.push(cue);
+    } else {
+      const ws = c.split(/\s+/);
+      for (let i = 0; i < ws.length; i += 8) earState.chunks.push(ws.slice(i, i + 8).join(" "));
+    }
   }
   earState.idx = 0;
-  document.getElementById("earStatus").textContent = `${earState.chunks.length} frasi pronte`;
+  document.getElementById("earStatus").textContent = `${earState.chunks.length} ${earState.cueOnly ? "spunti" : "frasi"} pronti`;
+}
+function syncEarStage() {
+  earState.chunks = [];
+  stageState.points.forEach((pt, i) => {
+    if (pt.title) earState.chunks.push(`Punto ${i+1}: ${pt.title}`);
+    (pt.anchors || []).forEach(a => earState.chunks.push(earState.cueOnly ? extractEarCues(a) : a));
+  });
+  earState.idx = 0;
+  document.getElementById("earStatus").textContent = `${earState.chunks.length} spunti Palco pronti`;
 }
 function updateEarPace() {
   earState.rate = parseInt(document.getElementById("earRate").value, 10) / 10;
   earState.pauseMs = parseInt(document.getElementById("earPause").value, 10) * 100;
+  earState.volume = parseInt(document.getElementById("earVol").value, 10) / 100;
   document.getElementById("earRateLbl").textContent = `Vel: ${earState.rate.toFixed(1)}x`;
-  document.getElementById("earPauseLbl").textContent = `Pausa: ${(earState.pauseMs/1000).toFixed(1)}s`;
+  document.getElementById("earPauseLbl").textContent = `${earState.turnTaking ? "Silenzio" : "Pausa"}: ${(earState.pauseMs/1000).toFixed(1)}s`;
+  document.getElementById("earVolLbl").textContent = `Vol: ${Math.round(earState.volume*100)}%`;
+}
+async function _waitUserTurnThenNext() {
+  if (!earState.playing) return;
+  document.getElementById("earStatus").textContent = "Parla tu... (aste mute)";
+  try {
+    if (!earState.vadStream) {
+      earState.vadStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      earState.vadCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const src = earState.vadCtx.createMediaStreamSource(earState.vadStream);
+      earState.analyser = earState.vadCtx.createAnalyser();
+      earState.analyser.fftSize = 512;
+      src.connect(earState.analyser);
+    }
+    const buf = new Float32Array(earState.analyser.fftSize);
+    let spoke = false, streak = 0, lastSpeech = performance.now();
+    clearInterval(earState.vadLoop);
+    earState.vadLoop = setInterval(() => {
+      if (!earState.playing) { clearInterval(earState.vadLoop); return; }
+      earState.analyser.getFloatTimeDomainData(buf);
+      let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+      const rms = Math.sqrt(sum / buf.length);
+      if (rms > 0.022) {
+        streak++;
+        if (streak >= 3) {
+          if (!spoke) { spoke = true; document.getElementById("earStatus").textContent = "Ti ascolto... (zero sovrapposizione)"; }
+          lastSpeech = performance.now();
+        }
+      } else { streak = 0; }
+      if (spoke && (performance.now() - lastSpeech) >= Math.max(450, earState.pauseMs)) {
+        clearInterval(earState.vadLoop);
+        speakNextEar();
+      }
+    }, 60);
+  } catch (e) {
+    earState.timer = setTimeout(speakNextEar, Math.max(1200, earState.pauseMs));
+  }
 }
 function speakNextEar() {
   if (!earState.playing || !window.speechSynthesis) return;
   if (earState.idx >= earState.chunks.length) { stopEar(); document.getElementById("earStatus").textContent = "Fine discorso"; return; }
   const txt = earState.chunks[earState.idx];
   document.getElementById("earPreview").textContent = txt;
-  document.getElementById("earStatus").textContent = `Frase ${earState.idx+1}/${earState.chunks.length}`;
+  document.getElementById("earStatus").textContent = `Sussurro ${earState.idx+1}/${earState.chunks.length}...`;
   const u = new SpeechSynthesisUtterance(txt);
   const vs = window.speechSynthesis.getVoices();
   const vi = parseInt(document.getElementById("earVoiceSel").value, 10);
   if (vs[vi]) { u.voice = vs[vi]; u.lang = vs[vi].lang; }
   u.rate = earState.rate;
+  u.volume = earState.volume;
   u.onend = () => {
     if (!earState.playing) return;
     earState.idx++;
-    earState.timer = setTimeout(speakNextEar, earState.pauseMs);
+    if (earState.turnTaking) setTimeout(_waitUserTurnThenNext, 220);
+    else earState.timer = setTimeout(speakNextEar, earState.pauseMs);
   };
   window.speechSynthesis.cancel();
   window.speechSynthesis.speak(u);
@@ -1214,17 +1298,22 @@ function toggleEarPlay() {
   if (earState.playing) { stopEar(); return; }
   if (!earState.chunks.length) syncEarScript();
   earState.playing = true;
-  document.getElementById("btnEarPlay").textContent = "Pausa BT";
+  document.getElementById("btnEarPlay").textContent = "Pausa Ray-Ban";
   requestWakeLock();
   speakNextEar();
 }
 function stopEar() {
   earState.playing = false;
   clearTimeout(earState.timer);
+  clearInterval(earState.vadLoop);
   if (window.speechSynthesis) window.speechSynthesis.cancel();
-  document.getElementById("btnEarPlay").textContent = "Avvia Dettatura BT";
+  document.getElementById("btnEarPlay").textContent = "Avvia Ray-Ban";
 }
-function earStep(d) { earState.idx = Math.max(0, Math.min(earState.chunks.length - 1, earState.idx + d)); document.getElementById("earPreview").textContent = earState.chunks[earState.idx] || ""; }
+function earStep(d) {
+  earState.idx = Math.max(0, Math.min(earState.chunks.length - 1, earState.idx + d));
+  document.getElementById("earPreview").textContent = earState.chunks[earState.idx] || "";
+  if (earState.playing) { clearInterval(earState.vadLoop); clearTimeout(earState.timer); speakNextEar(); }
+}
 function earRepeat() { earStep(-1); }
 
 // === PWA INSTALL & SCREEN WAKE LOCK (keeps Samsung Z Fold 7 awake during talks!) ===
