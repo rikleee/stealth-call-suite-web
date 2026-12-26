@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stealth Call Suite — Web Edition</title>
+  <style>
+    :root {
+      --bg: #0b111e;
+      --panel: #111c33;
+      --border: rgba(56, 189, 248, 0.35);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --cyan: #38bdf8;
+      --amber: #fbbf24;
+      --green: #34d399;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #060a14;
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      display: flex;
+      justify-content: center;
+      padding: 12px;
+      min-height: 100vh;
+    }
+    .app {
+      width: 100%;
+      max-width: 720px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+      align-self: flex-start;
+    }
+    .webcam-anchor {
+      text-align: center;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: rgba(56, 189, 248, 0.78);
+    }
+    .bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .spacer { flex: 1; }
+    button, select, input {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 7px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    button { cursor: pointer; }
+    button:hover { background: #334155; }
+    button.active { background: #0ea5e9; color: #082f49; border-color: #38bdf8; }
+    button.primary { background: #0284c7; color: #fff; border: none; }
+    button.green { background: #059669; color: #fff; border: none; }
+    button.amber { background: #d97706; color: #0f172a; border: none; }
+    button.teal { background: #0f766e; color: #fff; border: none; }
+    .pill {
+      padding: 3px 9px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #334155;
+    }
+    .pill.live { background: #059669; color: #fff; }
+    .pill.slide { background: #1e3a8a; color: #bfdbfe; }
+    .reader-wrap {
+      position: relative;
+      height: 290px;
+      overflow-y: auto;
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid rgba(51, 65, 85, 0.7);
+      border-radius: 10px;
+      padding: 18px 12px 140px 12px;
+      scroll-behavior: smooth;
+    }
+    .reader-wrap::-webkit-scrollbar { width: 5px; }
+    .reader-wrap::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    .reader-inner {
+      margin: 0 auto;
+      text-align: center;
+      line-height: 2.35;
+      font-size: 21px;
+      transition: max-width 0.2s ease;
+    }
+    .reader-inner.focus {
+      max-width: 265px;
+      background: rgba(56, 189, 248, 0.05);
+      border-radius: 10px;
+      padding: 6px 10px;
+    }
+    .w {
+      display: inline-block;
+      margin: 0 4px 6px 4px;
+      cursor: pointer;
+      position: relative;
+      vertical-align: bottom;
+    }
+    .w .pr {
+      display: block;
+      font-size: 10px;
+      line-height: 1.1;
+      color: rgba(125, 211, 252, 0.85);
+      font-weight: 500;
+      min-height: 11px;
+    }
+    .w.read { color: #64748b; }
+    .w.read .pr { color: rgba(100, 116, 139, 0.55); }
+    .w.active {
+      color: #38bdf8;
+      font-weight: 700;
+      background: rgba(14, 165, 233, 0.2);
+      border-radius: 5px;
+      padding: 0 3px;
+    }
+    .w.active .pr { color: #fbbf24; }
+    .slide-tag {
+      display: block;
+      margin: 12px auto 6px auto;
+      width: fit-content;
+      background: #1e3a8a;
+      color: #bfdbfe;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 6px;
+      line-height: 1.4;
+    }
+    .card {
+      background: #0f172a;
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      border-radius: 9px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .feed {
+      height: 220px;
+      overflow-y: auto;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 13px;
+    }
+    .ans-box {
+      background: rgba(8, 47, 73, 0.65);
+      color: #67e8f9;
+      padding: 8px 10px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      white-space: pre-wrap;
+    }
+    .tr-box {
+      color: #fde68a;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .hidden { display: none !important; }
+    textarea {
+      width: 100%;
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 7px;
+      padding: 8px;
+      font-family: inherit;
+      font-size: 12px;
+    }
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.72);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 99;
+      padding: 16px;
+    }
+    .modal {
+      width: 100%;
+      max-width: 640px;
+      background: #0f172a;
+      border: 1px solid #38bdf8;
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .small { font-size: 11px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="webcam-anchor" id="webcamAnchor">▲ WEBCAM — centra la finestra qui sotto la lente</div>
+
+    <div class="bar">
+      <button id="tab0" class="active" onclick="switchMode(0)">1. Teleprompter</button>
+      <button id="tab1" onclick="switchMode(1)">2. Call Copilot</button>
+      <button id="tab2" onclick="switchMode(2)">3. Traduttore Live</button>
+      <div class="spacer"></div>
+      <button class="teal" onclick="openMemoryModal()">Memoria / File</button>
+      <button onclick="openKeysModal()">API Keys</button>
+    </div>
+
+    <!-- MODE 0: TELEPROMPTER -->
+    <div id="page0">
+      <div class="bar" style="margin-bottom:8px;">
+        <span class="pill" id="tpStatus">IDLE</span>
+        <span class="pill slide" id="tpSlide">SLIDE 1</span>
+        <select id="tpLang" onchange="onLangChange()">
+          <option value="en-US">EN</option>
+          <option value="it-IT">IT</option>
+        </select>
+        <span class="pill" id="pacePill">00:00 • Ritmo naturale</span>
+        <span class="small" id="tpHint">Usa Chrome/Edge per voce live</span>
+      </div>
+
+      <div class="reader-wrap" id="readerWrap">
+        <div class="reader-inner focus" id="readerInner"></div>
+      </div>
+
+      <div class="bar" style="margin-top:8px;">
+        <button class="primary" id="btnStartTp" onclick="toggleTpVoice()">Start</button>
+        <button onclick="resetTp()">Reset</button>
+        <button onclick="openScriptModal()">Modifica Script</button>
+        <button id="btnFocus" class="active" onclick="toggleFocus()">Focus</button>
+        <button id="btnPron" class="active" onclick="togglePron()">Pron</button>
+        <button id="btnQaToggle" onclick="toggleQaPanel()">Q&A AI</button>
+        <button onclick="changeFont(-2)">A-</button>
+        <button onclick="changeFont(2)">A+</button>
+      </div>
+
+      <div id="qaPanel" class="card hidden" style="margin-top:8px;">
+        <div class="bar">
+          <strong style="color:#fbbf24;font-size:11px;">Q&A AI (Google Translate parallelo + AI)</strong>
+          <select id="aiBackend">
+            <option value="gemini">Gemini Flash</option>
+            <option value="openai">ChatGPT Instant</option>
+          </select>
+          <select id="qaAnsLang">
+            <option value="auto">Risp: AUTO</option>
+            <option value="en">Risp: EN</option>
+            <option value="it">Risp: IT</option>
+          </select>
+          <div class="spacer"></div>
+          <span class="small" id="qaLatency">Pronto</span>
+        </div>
+        <div class="bar">
+          <input id="qaInput" style="flex:1;" placeholder="Scrivi o detta una domanda (EN o IT) + Invio..." onkeydown="if(event.key==='Enter') runQa()" />
+          <button class="amber" onclick="runQa()">Rispondi</button>
+        </div>
+        <div class="tr-box" id="qaTr">Traduzione: —</div>
+        <div class="ans-box" id="qaAns">Risposta AI: —</div>
+      </div>
+    </div>
+
+    <!-- MODE 1: CALL COPILOT -->
+    <div id="page1" class="hidden">
+      <div class="bar" style="margin-bottom:8px;">
+        <button class="green" id="btnCopVoice" onclick="toggleCopilotVoice()">Avvia Ascolto</button>
+        <button class="amber" onclick="runCopilotSuggest()">Suggerisci ora</button>
+        <button class="primary" onclick="downloadReport('copilot')">Salva Report .md</button>
+        <button onclick="clearCopilot()">Pulisci</button>
+        <div class="spacer"></div>
+        <span class="small" id="copStatus">Pronto</span>
+      </div>
+      <div class="feed" id="copFeed"><span class="small">Conversazione live...</span></div>
+      <div class="bar" style="margin:8px 0;">
+        <input id="copInput" style="flex:1;" placeholder="Aggiungi o testa una frase della call + Invio..." onkeydown="if(event.key==='Enter') addCopilotManual()" />
+      </div>
+      <div class="ans-box" id="copReply">Risposta pronta: —</div>
+      <div class="card" style="margin-top:6px;"><div class="tr-box" id="copIdeas" style="white-space:pre-wrap;">Idee & Domanda strategica: —</div></div>
+    </div>
+
+    <!-- MODE 2: LIVE TRANSLATOR EN -> IT -->
+    <div id="page2" class="hidden">
+      <div class="bar" style="margin-bottom:8px;">
+        <button class="green" id="btnTrVoice" onclick="toggleTranslatorVoice()">Avvia Traduttore EN→IT</button>
+        <button class="primary" onclick="downloadReport('translator')">Salva Report .md</button>
+        <button onclick="clearTranslator()">Pulisci</button>
+        <div class="spacer"></div>
+        <span class="small" id="trStatus" style="color:#34d399;">Google Translate Istantaneo</span>
+      </div>
+      <div class="feed" id="trFeed"><span class="small">Sottotitoli live EN → IT...</span></div>
+      <div class="bar" style="margin-top:8px;">
+        <input id="trInput" style="flex:1;" placeholder="Test traduzione istantanea EN → IT + Invio..." onkeydown="if(event.key==='Enter') runManualTranslate()" />
+      </div>
+    </div>
+
+    <div class="small" style="text-align:center;">
+      Versione Web (chiavi salvate solo nel tuo browser). Per <b>Stealth invisibile</b> su schermo intero e <b>sync PowerPoint</b> usa l'app Desktop Windows.
+    </div>
+  </div>
+
+  <!-- MODALS -->
+  <div id="scriptModal" class="modal-bg hidden">
+    <div class="modal">
+      <strong>Modifica Script ([SLIDE 1], [SLIDE 2]...)</strong>
+      <textarea id="scriptEdit" rows="12"></textarea>
+      <div class="bar">
+        <input type="file" accept=".txt,.md" onchange="loadScriptFile(event)" />
+        <div class="spacer"></div>
+        <button onclick="closeModals()">Annulla</button>
+        <button class="primary" onclick="applyScript()">Applica</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="keysModal" class="modal-bg hidden">
+    <div class="modal">
+      <strong>API Keys (salvate solo in localStorage nel tuo browser)</strong>
+      <label class="small">Gemini API Key (Google AI Studio — gratis):</label>
+      <input id="keyGemini" type="password" placeholder="AIza..." />
+      <label class="small">OpenAI API Key (ChatGPT Instant):</label>
+      <input id="keyOpenai" type="password" placeholder="sk-..." />
+      <div class="bar">
+        <div class="spacer"></div>
+        <button onclick="closeModals()">Chiudi</button>
+        <button class="primary" onclick="saveKeys()">Salva</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="memModal" class="modal-bg hidden">
+    <div class="modal">
+      <strong>Memoria Personale & File Tecnici (solo nel tuo browser)</strong>
+      <textarea id="memProfile" rows="5" placeholder="Incolla qui il riassunto della tua memoria da ChatGPT/Gemini..."></textarea>
+      <div class="bar">
+        <label class="small">Allega file tecnici (.txt, .md, .json, .csv, .js, .py):</label>
+        <input type="file" multiple accept=".txt,.md,.json,.csv,.js,.py" onchange="attachTechFiles(event)" />
+      </div>
+      <div class="small" id="memFilesInfo">0 file allegati</div>
+      <div class="bar">
+        <button onclick="clearTechFiles()">Svuota file</button>
+        <div class="spacer"></div>
+        <button onclick="closeModals()">Annulla</button>
+        <button class="primary" onclick="saveMemory()">Salva</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+const SAMPLE_EN = `[SLIDE 1]
+Good morning everyone, and welcome to today's session on modern cybersecurity architecture.
+Thank you for joining remotely. Over the next few minutes, we will explore how zero-trust networks protect distributed teams and cloud workloads.
+
+[SLIDE 2]
+Let us start with the core principle of zero trust: never trust, always verify.
+Unlike traditional perimeter firewalls, every single request is authenticated, authorized, and encrypted before accessing any internal resource.
+
+[SLIDE 3]
+To summarize, security is no longer a static wall around an office.
+It is an adaptive layer that follows every user, device, and application. Thank you, and I am happy to take your questions now.`;
+
+const SAMPLE_IT = `[SLIDE 1]
+Buongiorno a tutti e benvenuti alla lezione di oggi sull'architettura moderna di sicurezza informatica.
+Nei prossimi minuti vedremo come il modello zero trust protegge reti distribuite e sistemi cloud.
+
+[SLIDE 2]
+Partiamo dal principio fondamentale: non fidarsi mai, verificare sempre.
+Ogni richiesta viene autenticata, autorizzata e cifrata prima di accedere alle risorse interne.`;
+
+const PRON_MAP = {
+  good:"gùd", morning:"mòrning", everyone:"èvriuan", and:"end", welcome:"uèlkam", to:"tu",
+  todays:"tudèiz", session:"sèscion", on:"on", modern:"mòdern", cybersecurity:"sàibersikiùriti",
+  architecture:"àrkitekcer", thank:"thenk", you:"iu", for:"for", joining:"giòining",
+  remotely:"rimòutli", over:"òuver", the:"dhe", next:"nekst", few:"fiù", minutes:"mìnits",
+  we:"ui", will:"uil", explore:"eksplòr", how:"hau", zerotrust:"zìrou-tràst", zero:"zìrou",
+  trust:"tràst", networks:"nètuorks", protect:"protèkt", distributed:"distrìbiutid", teams:"tìimz",
+  cloud:"klàud", workloads:"uèrkloudz", let:"let", us:"as", start:"start", with:"uidh",
+  core:"kor", principle:"prìnsipol", of:"ov", never:"nèver", always:"òlueiz", verify:"vèrifai",
+  unlike:"anlàik", traditional:"tradìscional", perimeter:"perìmiter", firewalls:"fàieruolz",
+  every:"èvri", single:"sìngol", request:"rikuèst", is:"iz", authenticated:"othèntikeitid",
+  authorized:"òthoraizd", encrypted:"enkrìptid", before:"bifòr", accessing:"àksessing",
+  any:"èni", internal:"intèrnal", resource:"risòrs", summarize:"sàmeraiz", security:"sikiùriti",
+  longer:"lòngher", static:"stàtik", wall:"uol", around:"eràund", office:"òfis",
+  adaptive:"adàptiv", layer:"lèier", that:"dhet", follows:"fòlouz", user:"iùzer",
+  device:"divàis", application:"aplikèiscion", happy:"hèpi", take:"tèik", your:"ior",
+  questions:"kuèscionz", now:"nau", through:"thru", schedule:"skègiul"
+};
+
+function enPron(raw) {
+  const c = raw.toLowerCase().replace(/[^a-z-]/g, "");
+  if (!c) return "";
+  if (PRON_MAP[c]) return PRON_MAP[c];
+  if (c.includes("-")) return c.split("-").map(enPron).join("-");
+  return c.replace(/tion/g,"scion").replace(/sion/g,"jon").replace(/ough/g,"o").replace(/igh/g,"ai")
+    .replace(/ph/g,"f").replace(/sh/g,"sc").replace(/ch/g,"c").replace(/qu/g,"ku").replace(/ck/g,"k")
+    .replace(/oo/g,"u").replace(/ee|ea/g,"i").replace(/ai|ay/g,"ei").replace(/ow/g,"ou").replace(/w/g,"u").replace(/y/g,"i");
+}
+
+let state = {
+  mode: 0, lang: "en-US", focus: true, pron: true, fontSize: 21,
+  script: localStorage.getItem("scs_script") || SAMPLE_EN,
+  words: [], cursor: 0, listening: false, startTs: null,
+  copLog: [], trLog: [],
+  techFiles: JSON.parse(localStorage.getItem("scs_files") || "[]")
+};
+
+let recognition = null;
+
+function parseScript(txt) {
+  const out = [];
+  let slide = 1, slideStart = false;
+  const parts = txt.split(/\[SLIDE\s+(\d+)\]/i);
+  for (let i = 0; i < parts.length; i++) {
+    if (i % 2 === 1) { slide = parseInt(parts[i], 10); slideStart = true; continue; }
+    for (const raw of parts[i].trim().split(/\s+/)) {
+      const norm = raw.toLowerCase().replace(/[^a-z0-9àèéìòù]/g, "");
+      if (!norm) continue;
+      out.push({ idx: out.length, raw, norm, slide, slideStart });
+      slideStart = false;
+    }
+  }
+  return out;
+}
+
+function renderTp() {
+  const box = document.getElementById("readerInner");
+  box.style.fontSize = state.fontSize + "px";
+  box.className = "reader-inner" + (state.focus ? " focus" : "");
+  const showP = state.pron && state.lang.startsWith("en");
+  let html = "";
+  for (const w of state.words) {
+    if (w.slideStart) html += `<span class="slide-tag">SLIDE ${w.slide}</span>`;
+    const cls = w.idx < state.cursor ? "w read" : (w.idx === state.cursor ? "w active" : "w");
+    const pr = showP ? `<span class="pr">${enPron(w.raw)}</span>` : "";
+    html += `<span class="${cls}" id="w${w.idx}" onclick="jumpTo(${w.idx})">${pr}${w.raw}</span>`;
+  }
+  box.innerHTML = html;
+  const el = document.getElementById("w" + state.cursor);
+  if (el) el.scrollIntoView({ block: "center", behavior: "smooth" });
+  const curW = state.words[state.cursor];
+  if (curW) document.getElementById("tpSlide").textContent = "SLIDE " + curW.slide;
+}
+
+function jumpTo(idx) {
+  state.cursor = Math.max(0, Math.min(idx, state.words.length - 1));
+  renderTp();
+}
+
+function switchMode(m) {
+  stopVoice();
+  state.mode = m;
+  [0,1,2].forEach(i => {
+    document.getElementById("page" + i).classList.toggle("hidden", i !== m);
+    document.getElementById("tab" + i).classList.toggle("active", i === m);
+  });
+}
+
+function onLangChange() {
+  state.lang = document.getElementById("tpLang").value;
+  if (state.script === SAMPLE_EN || state.script === SAMPLE_IT) {
+    state.script = state.lang.startsWith("it") ? SAMPLE_IT : SAMPLE_EN;
+    state.words = parseScript(state.script);
+    state.cursor = 0;
+  }
+  renderTp();
+}
+function toggleFocus() { state.focus = !state.focus; document.getElementById("btnFocus").classList.toggle("active", state.focus); renderTp(); }
+function togglePron() { state.pron = !state.pron; document.getElementById("btnPron").classList.toggle("active", state.pron); renderTp(); }
+function toggleQaPanel() { document.getElementById("qaPanel").classList.toggle("hidden"); document.getElementById("btnQaToggle").classList.toggle("active"); }
+function changeFont(d) { state.fontSize = Math.max(14, Math.min(34, state.fontSize + d)); renderTp(); }
+function resetTp() { state.cursor = 0; state.startTs = null; renderTp(); }
+
+function stopVoice() {
+  if (recognition) { try { recognition.stop(); } catch(e){} recognition = null; }
+  state.listening = false;
+  document.getElementById("btnStartTp").textContent = "Start";
+  document.getElementById("tpStatus").textContent = "IDLE";
+  document.getElementById("tpStatus").className = "pill";
+  document.getElementById("btnCopVoice").textContent = "Avvia Ascolto";
+  document.getElementById("btnTrVoice").textContent = "Avvia Traduttore EN→IT";
+}
+
+function startSpeech(lang, onText) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { alert("Usa Chrome o Edge per il riconoscimento vocale live."); return false; }
+  recognition = new SR();
+  recognition.lang = lang;
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  recognition.onresult = (ev) => {
+    const res = ev.results[ev.results.length - 1];
+    onText(res[0].transcript.trim(), res.isFinal);
+  };
+  recognition.onend = () => { if (state.listening) try { recognition.start(); } catch(e){} };
+  recognition.start();
+  state.listening = true;
+  return true;
+}
+
+let lastConsumed = 0;
+function toggleTpVoice() {
+  if (state.listening) { stopVoice(); return; }
+  lastConsumed = 0;
+  state.startTs = Date.now();
+  if (!startSpeech(state.lang, (txt, isFinal) => {
+    const toks = txt.toLowerCase().replace(/[^a-z0-9àèéìòù\s]/g,"").split(/\s+/).filter(Boolean);
+    const fresh = toks.slice(lastConsumed);
+    lastConsumed = isFinal ? 0 : toks.length;
+    for (const tk of fresh) {
+      const end = Math.min(state.words.length, state.cursor + 6);
+      for (let i = state.cursor; i < end; i++) {
+        const w = state.words[i].norm;
+        if (tk === w || (tk.length >= 4 && w.length >= 4 && (tk.startsWith(w.slice(0,3)) || w.startsWith(tk.slice(0,3))))) {
+          state.cursor = Math.min(i + 1, state.words.length - 1);
+          renderTp();
+          break;
+        }
+      }
+    }
+  })) return;
+  document.getElementById("btnStartTp").textContent = "Pause";
+  document.getElementById("tpStatus").textContent = "LIVE";
+  document.getElementById("tpStatus").className = "pill live";
+}
+
+setInterval(() => {
+  if (!state.listening || state.mode !== 0 || !state.startTs) return;
+  const sec = Math.max(1, Math.floor((Date.now() - state.startTs) / 1000));
+  const mm = String(Math.floor(sec / 60)).padStart(2, "0"), ss = String(sec % 60).padStart(2, "0");
+  const wpm = Math.round((state.cursor / sec) * 60);
+  const cue = wpm > 152 ? "Rallenta!" : (wpm < 95 ? "Piu fluido" : "Ritmo naturale");
+  document.getElementById("pacePill").textContent = `${mm}:${ss} • ${wpm} WPM • ${cue}`;
+}, 1000);
+
+async function googleTranslate(text, sl="auto", tl="it") {
+  const t0 = performance.now();
+  const r = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${tl}&dt=t&q=${encodeURIComponent(text)}`);
+  const d = await r.json();
+  const tr = d[0].map(s => s[0]).join("").trim();
+  return { tr, ms: Math.round(performance.now() - t0) };
+}
+
+function buildContext(query) {
+  const parts = [];
+  const prof = localStorage.getItem("scs_profile") || "";
+  if (prof) parts.push("[INSTRUCTOR PROFILE]\n" + prof.slice(0, 900));
+  const qToks = query.toLowerCase().split(/\W+/).filter(w => w.length >= 3);
+  const hits = [];
+  for (const f of state.techFiles) {
+    const score = qToks.reduce((a, t) => a + (f.text.toLowerCase().includes(t) ? 1 : 0), 0);
+    if (score > 0) hits.push({ score, name: f.name, snippet: f.text.slice(0, 800) });
+  }
+  hits.sort((a,b) => b.score - a.score);
+  if (hits.length) parts.push("[TECHNICAL FILES]\n" + hits.slice(0,2).map(h => h.name + ":\n" + h.snippet).join("\n\n"));
+  return parts.join("\n\n");
+}
+
+async function callAI(prompt) {
+  const backend = document.getElementById("aiBackend").value;
+  if (backend === "openai") {
+    const key = localStorage.getItem("scs_openai_key") || "";
+    if (!key) throw new Error("Imposta OPENAI_API_KEY in 'API Keys'");
+    const r = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key },
+      body: JSON.stringify({ model: "gpt-4.1-nano", messages: [{ role: "user", content: prompt }], response_format: { type: "json_object" }, max_tokens: 240 })
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error?.message || r.statusText);
+    return JSON.parse(d.choices[0].message.content);
+  } else {
+    const key = localStorage.getItem("scs_gemini_key") || "";
+    if (!key) throw new Error("Imposta GEMINI_API_KEY in 'API Keys'");
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key=${key}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2, maxOutputTokens: 250, responseMimeType: "application/json" } })
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error?.message || r.statusText);
+    return JSON.parse(d.candidates[0].content.parts[0].text);
+  }
+}
+
+async function runQa() {
+  const q = document.getElementById("qaInput").value.trim();
+  if (!q) return;
+  const t0 = performance.now();
+  document.getElementById("qaLatency").textContent = "Elaborazione...";
+  googleTranslate(q, "auto", "it").then(res => {
+    document.getElementById("qaTr").textContent = `Traduzione (${res.ms} ms • Google): ${res.tr}`;
+  }).catch(() => {});
+  try {
+    const ansLang = document.getElementById("qaAnsLang").value;
+    const langCue = ansLang === "it" ? "Italian" : (ansLang === "en" ? "English" : "the same language as the question");
+    const out = await callAI(`Return ONLY JSON {"answer":"<concise 2-3 sentence spoken answer in ${langCue}>"}.\nContext:\n${buildContext(q)}\nQuestion: ${q}`);
+    document.getElementById("qaAns").textContent = "Risposta AI: " + (out.answer || out.answer_en || JSON.stringify(out));
+    document.getElementById("qaLatency").textContent = Math.round(performance.now() - t0) + " ms";
+  } catch (e) {
+    document.getElementById("qaAns").textContent = "Errore: " + e.message;
+  }
+}
+
+function toggleCopilotVoice() {
+  if (state.listening) { stopVoice(); return; }
+  if (!startSpeech(state.lang, (txt, isFinal) => {
+    if (isFinal && txt.split(" ").length >= 2) {
+      state.copLog.push({ spk: "Partecipante", txt });
+      renderCopFeed();
+      runCopilotSuggest();
+    }
+  })) return;
+  document.getElementById("btnCopVoice").textContent = "Stop Ascolto";
+}
+function addCopilotManual() {
+  const inp = document.getElementById("copInput");
+  if (!inp.value.trim()) return;
+  state.copLog.push({ spk: "Partecipante", txt: inp.value.trim() });
+  inp.value = "";
+  renderCopFeed();
+  runCopilotSuggest();
+}
+function renderCopFeed() {
+  const el = document.getElementById("copFeed");
+  el.innerHTML = state.copLog.map(x => `<div><b style="color:#38bdf8">${x.spk}:</b> ${x.txt}</div>`).join("");
+  el.scrollTop = el.scrollHeight;
+}
+async function runCopilotSuggest() {
+  if (!state.copLog.length) return;
+  document.getElementById("copStatus").textContent = "AI...";
+  const convo = state.copLog.slice(-8).map(x => `${x.spk}: ${x.txt}`).join("\n");
+  try {
+    const out = await callAI(`You are a live meeting copilot. Return ONLY JSON {"reply":"<1-2 sentence ready reply>","ideas":"<2 sharp ideas + 1 strategic question>"}.\nContext:\n${buildContext(convo)}\nTranscript:\n${convo}`);
+    document.getElementById("copReply").textContent = "Risposta pronta: " + (out.reply || "");
+    document.getElementById("copIdeas").textContent = "Idee & Domanda:\n" + (out.ideas || "");
+    document.getElementById("copStatus").textContent = "Aggiornato";
+  } catch (e) { document.getElementById("copStatus").textContent = e.message; }
+}
+function clearCopilot() { state.copLog = []; renderCopFeed(); }
+
+function toggleTranslatorVoice() {
+  if (state.listening) { stopVoice(); return; }
+  if (!startSpeech("en-US", async (txt, isFinal) => {
+    if (!isFinal) return;
+    const res = await googleTranslate(txt, "en", "it");
+    state.trLog.push({ spk: "Parlante", en: txt, it: res.tr });
+    renderTrFeed();
+    document.getElementById("trStatus").textContent = `Google Translate • ${res.ms} ms`;
+  })) return;
+  document.getElementById("btnTrVoice").textContent = "Stop Traduttore";
+}
+async function runManualTranslate() {
+  const inp = document.getElementById("trInput");
+  const txt = inp.value.trim();
+  if (!txt) return;
+  inp.value = "";
+  const res = await googleTranslate(txt, "en", "it");
+  state.trLog.push({ spk: "Soggetto 1", en: txt, it: res.tr });
+  renderTrFeed();
+  document.getElementById("trStatus").textContent = `Google Translate • ${res.ms} ms`;
+}
+function renderTrFeed() {
+  const el = document.getElementById("trFeed");
+  el.innerHTML = state.trLog.map(x => `<div style="margin-bottom:8px;"><b style="color:#38bdf8">${x.spk}</b><br><span style="font-size:14px;font-weight:600">${x.it}</span><br><span class="small">${x.en}</span></div>`).join("");
+  el.scrollTop = el.scrollHeight;
+}
+function clearTranslator() { state.trLog = []; renderTrFeed(); }
+
+function downloadReport(kind) {
+  const lines = kind === "copilot"
+    ? state.copLog.map(x => `- **${x.spk}:** ${x.txt}`)
+    : state.trLog.map(x => `- **${x.spk}:** ${x.it} *(EN: ${x.en})*`);
+  const md = `# Report ${kind.toUpperCase()} (${new Date().toLocaleString()})\n\n${lines.join("\n")}\n`;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([md], { type: "text/markdown" }));
+  a.download = `stealth_report_${kind}_${Date.now()}.md`;
+  a.click();
+}
+
+function openScriptModal() { document.getElementById("scriptEdit").value = state.script; document.getElementById("scriptModal").classList.remove("hidden"); }
+function applyScript() { state.script = document.getElementById("scriptEdit").value; localStorage.setItem("scs_script", state.script); state.words = parseScript(state.script); state.cursor = 0; renderTp(); closeModals(); }
+function loadScriptFile(ev) { const f = ev.target.files[0]; if (!f) return; f.text().then(t => document.getElementById("scriptEdit").value = t); }
+function openKeysModal() { document.getElementById("keyGemini").value = localStorage.getItem("scs_gemini_key") || ""; document.getElementById("keyOpenai").value = localStorage.getItem("scs_openai_key") || ""; document.getElementById("keysModal").classList.remove("hidden"); }
+function saveKeys() { localStorage.setItem("scs_gemini_key", document.getElementById("keyGemini").value.trim()); localStorage.setItem("scs_openai_key", document.getElementById("keyOpenai").value.trim()); closeModals(); }
+function openMemoryModal() { document.getElementById("memProfile").value = localStorage.getItem("scs_profile") || ""; document.getElementById("memFilesInfo").textContent = `${state.techFiles.length} file allegati`; document.getElementById("memModal").classList.remove("hidden"); }
+function saveMemory() { localStorage.setItem("scs_profile", document.getElementById("memProfile").value.trim()); closeModals(); }
+async function attachTechFiles(ev) {
+  for (const f of ev.target.files) { state.techFiles.push({ name: f.name, text: (await f.text()).slice(0, 12000) }); }
+  localStorage.setItem("scs_files", JSON.stringify(state.techFiles));
+  document.getElementById("memFilesInfo").textContent = `${state.techFiles.length} file allegati`;
+}
+function clearTechFiles() { state.techFiles = []; localStorage.setItem("scs_files", "[]"); document.getElementById("memFilesInfo").textContent = "0 file allegati"; }
+function closeModals() { ["scriptModal","keysModal","memModal"].forEach(id => document.getElementById(id).classList.add("hidden")); }
+
+state.words = parseScript(state.script);
+renderTp();
+</script>
+</body>
+</html>
